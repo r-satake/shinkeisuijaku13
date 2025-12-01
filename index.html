@@ -1,0 +1,100 @@
+<!DOCTYPE html><html lang="ja"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>生態系クイズ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f0f2f5; }
+        .card-inner { width: 100%; height: 100%; transition: transform 0.6s; transform-style: preserve-3d; position: relative; }
+        .card.flipped .card-inner { transform: rotateY(180deg); }
+        .card-face { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; display: flex; align-items: center; justify-content: center; border-radius: 0.75rem; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1); }
+        .card-front { background-color: #ffffff; color: #ffffff; font-size: 1.5rem; font-weight: 700; overflow: hidden; }
+        .card-front img { width: 100%; height: 100%; object-fit: cover; border-radius: 0.75rem; }
+        .card-back { background-color: #ffffff; color: #374151; transform: rotateY(180deg); font-size: 1.25rem; font-weight: 600; padding: 0.5rem; text-align: center; word-break: break-word; }
+        .card.matched .card-back { background-color: #a7f3d0; color: #065f46; }
+        .message-box { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background-color: rgba(0, 0, 0, 0.8); color: white; padding: 20px 40px; border-radius: 10px; text-align: center; font-size: 1.5rem; z-index: 1000; display: none; max-width: 90%; box-sizing: border-box; }
+    </style></head><body class="flex flex-col items-center justify-center min-h-screen p-4 bg-gray-100">
+    <div class="message-box" id="messageBox"></div>
+    <div class="bg-white p-6 rounded-xl shadow-lg w-full max-w-4xl">
+        <h1 class="text-4xl font-extrabold text-center text-indigo-700 mb-6">生態系クイズ</h1>
+        <div class="flex justify-between items-center mb-6">
+            <div class="text-xl font-semibold text-gray-700">試行回数: <span id="attempts" class="text-indigo-600">0</span></div>
+            <button id="resetButton" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl shadow-md transition duration-300 ease-in-out transform hover:scale-105">リセット</button>
+        </div>
+        <div id="gameBoard" class="grid grid-cols-4 gap-4 w-full"></div>
+    </div>
+    <script type="module">
+        const words = ["生態系", "食物連鎖", "食物網", "生産者", "消費者", "一次消費者", "二次消費者", "分解者"];
+        const definitions = {
+            "生態系": "生物と、それを取り巻く光・水・空気などの非生物的環境が相互に作用し合うシステム全体。",
+            "食物連鎖": "生物が他の生物を食べたり食べられたりする一連の流れ。エネルギーの移動経路。",
+            "食物網": "複数の食物連鎖が複雑に絡み合ったネットワーク。",
+            "生産者": "光合成によって、無機物から有機物を作り出す生物（主に植物）。",
+            "消費者": "生産者が作った有機物を食べる生物。",
+            "一次消費者": "生産者を食べる生物（草食動物など）。",
+            "二次消費者": "一次消費者を食べる生物（肉食動物など）。",
+            "分解者": "生物の遺骸や排出物を分解し、無機物に戻す生物（バクテリアや菌類）。"
+        };
+        let cards = [], flippedCards = [], matchedPairs = 0, attempts = 0, lockBoard = false;
+        const gameBoard = document.getElementById('gameBoard'), attemptsDisplay = document.getElementById('attempts'), resetButton = document.getElementById('resetButton'), messageBox = document.getElementById('messageBox');
+        function showMessageBox(message, detail = '', duration = 3000, callback = null) {
+            messageBox.innerHTML = `<div class="text-2xl font-bold">${message}</div>`;
+            if (detail) { messageBox.innerHTML += `<div class="text-base mt-2">${detail}</div>`; }
+            messageBox.style.display = 'block';
+            setTimeout(() => { messageBox.style.display = 'none'; if (callback) { callback(); } }, duration);
+        }
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [array[i], array[j]] = [array[j], array[i]]; }
+            return array;
+        }
+        function initializeGame() {
+            cards = [...words, ...words];
+            shuffle(cards);
+            gameBoard.innerHTML = ''; flippedCards = []; matchedPairs = 0; attempts = 0; lockBoard = false;
+            attemptsDisplay.textContent = attempts;
+            cards.forEach(word => {
+                const cardElement = document.createElement('div');
+                cardElement.classList.add('card', 'w-full', 'aspect-square', 'cursor-pointer', 'rounded-xl', 'perspective');
+                cardElement.dataset.word = word;
+                cardElement.innerHTML = `
+                    <div class="card-inner">
+                        <div class="card-face card-front"><img src="https://placehold.co/100x100/3b82f6/ffffff?text=Q" alt="カード表面"></div>
+                        <div class="card-face card-back">${word}</div>
+                    </div>`;
+                cardElement.addEventListener('click', handleCardClick);
+                gameBoard.appendChild(cardElement);
+            });
+            gameBoard.style.gridTemplateColumns = `repeat(4, minmax(0, 1fr))`;
+        }
+        function handleCardClick(event) {
+            if (lockBoard) return;
+            const clickedCard = event.currentTarget;
+            if (clickedCard.classList.contains('flipped') || clickedCard.classList.contains('matched')) return;
+            clickedCard.classList.add('flipped');
+            flippedCards.push(clickedCard);
+            if (flippedCards.length === 2) { attempts++; attemptsDisplay.textContent = attempts; lockBoard = true; checkForMatch(); }
+        }
+        function checkForMatch() {
+            const [card1, card2] = flippedCards;
+            card1.dataset.word === card2.dataset.word ? disableCards() : unflipCards();
+        }
+        function disableCards() {
+            flippedCards.forEach(card => { card.classList.add('matched'); card.removeEventListener('click', handleCardClick); });
+            matchedPairs++;
+            const matchedWord = flippedCards[0].dataset.word, definition = definitions[matchedWord];
+            resetBoard();
+            if (matchedPairs === words.length) {
+                showMessageBox(`マッチ！`, `${matchedWord}: ${definition}`, 3000, () => {
+                    const rank = attempts <= 12 ? "S" : attempts <= 16 ? "A" : attempts <= 28 ? "B" : "C";
+                    showMessageBox(`クリア！`, `${attempts}回で成功！ランクは ${rank} です！`, 10000);
+                });
+            } else { showMessageBox(`マッチ！`, `${matchedWord}: ${definition}`, 3000); }
+        }
+        function unflipCards() {
+            setTimeout(() => { flippedCards.forEach(card => card.classList.remove('flipped')); resetBoard(); }, 1000);
+        }
+        function resetBoard() { [flippedCards, lockBoard] = [[], false]; }
+        resetButton.addEventListener('click', () => { showMessageBox('リセットしました！'); initializeGame(); });
+        window.onload = initializeGame;
+    </script></body></html>
